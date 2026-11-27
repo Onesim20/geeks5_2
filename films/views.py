@@ -2,8 +2,9 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
 from .models import Film, Category, Product, Review
-from django.forms import model_to_dict
-from .serializers import FilmDetailSerializer, FilmListSerializer,CategorySerializer,CategoryDetailSerializer,ProductSerializer, ProductDetailSerializer,ReviewSerializer, ReviewDetailSerializer
+from django.db.models import Avg, Count
+from django.db.models.functions import Round
+from .serializers import FilmDetailSerializer, FilmListSerializer,CategorySerializer,CategoryDetailSerializer,ProductSerializer, ProductDetailSerializer,ReviewSerializer, ReviewDetailSerializer, ProductReviewsSerializer
 
 
 @api_view(http_method_names=['GET'])
@@ -17,15 +18,18 @@ def film_detail_api(request, id):
 
 @api_view(http_method_names=['GET'])
 def film_list_api(request):
-    films = Film.objects.all()
+    # step 1: collect films (QuerySet)
+    films = Film.objects.select_related('director').prefetch_related('genres').all()
+
+    # step 2: reformat QuerySet to list of dictionaries (Serializer)
     data = FilmListSerializer(films, many=True).data
-    return Response(
-        data=data
-        )   
+
+    # step 3: return response
+    return Response(data=data)
 
 @api_view(http_method_names=['GET'])
 def category_list_api(request):
-    categories = Category.objects.all()
+    categories = Category.objects.annotate(products_count=Count('product'))
     data = CategorySerializer(categories, many=True).data
     return Response(data=data)
 
@@ -36,6 +40,15 @@ def category_detail_api(request, id):
     except Category.DoesNotExist:
         return Response(status=status.HTTP_404_NOT_FOUND)
     data = CategoryDetailSerializer(category, many=False).data
+    return Response(data=data)
+
+
+@api_view(http_method_names=['GET'])
+def product_reviews_api(request):
+    products = Product.objects.prefetch_related('reviews').annotate(
+        rating=Round(Avg('reviews__stars'), 1)
+    )
+    data = ProductReviewsSerializer(products, many=True).data
     return Response(data=data)
 
 
