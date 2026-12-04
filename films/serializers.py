@@ -2,6 +2,7 @@ from datetime import date
 from decimal import Decimal
 
 from rest_framework import serializers
+from rest_framework.exceptions import ValidationError
 from .models import Film, Director, Genre, Category, Product, Review
 
 
@@ -83,6 +84,14 @@ class ProductReviewsSerializer(serializers.ModelSerializer):
         fields = 'id title description price category reviews rating'.split()
 
 
+def contains_letter(value):
+    return any(char.isalpha() for char in value)
+
+
+def same_text(first, second):
+    return first.strip().casefold() == second.strip().casefold()
+
+
 class FilmValidateSerializer(serializers.Serializer):
     title = serializers.CharField(max_length=255)
     description = serializers.CharField()
@@ -97,13 +106,13 @@ class FilmValidateSerializer(serializers.Serializer):
     def validate_release_year(self, release_year):
         current_year = date.today().year
         if not 1888 <= release_year <= current_year:
-            raise serializers.ValidationError(
+            raise ValidationError(
                 f'release_year must be between 1888 and {current_year}')
         return release_year
 
     def validate_director_id(self, director_id):
         if not Director.objects.filter(id=director_id).exists():
-            raise serializers.ValidationError('Director does not exist')
+            raise ValidationError('Director does not exist!')
         return director_id
 
     def validate_genres(self, genres):
@@ -111,7 +120,7 @@ class FilmValidateSerializer(serializers.Serializer):
         existing = set(Genre.objects.filter(id__in=genres).values_list('id', flat=True))
         missing = sorted(set(genres) - existing)
         if missing:
-            raise serializers.ValidationError(f'Genres do not exist: {missing}')
+            raise ValidationError(f'Genres do not exist: {missing}')
         return genres
 
 
@@ -119,11 +128,13 @@ class CategoryValidateSerializer(serializers.Serializer):
     name = serializers.CharField(min_length=2, max_length=100)
 
     def validate_name(self, name):
-        categories = Category.objects.filter(name__iexact=name)
+        if not contains_letter(name):
+            raise ValidationError('Name must contain at least one letter')
+        categories = Category.objects.all()
         if self.instance:
             categories = categories.exclude(id=self.instance.id)
-        if categories.exists():
-            raise serializers.ValidationError('Category with this name already exists')
+        if any(same_text(category.name, name) for category in categories):
+            raise ValidationError('Category with this name already exists')
         return name
 
 
@@ -134,18 +145,37 @@ class ProductValidateSerializer(serializers.Serializer):
                                      min_value=Decimal('0.01'))
     category_id = serializers.IntegerField()
 
+    def validate_title(self, title):
+        if not contains_letter(title):
+            raise ValidationError('Title must contain at least one letter')
+        return title
+
     def validate_category_id(self, category_id):
         if not Category.objects.filter(id=category_id).exists():
-            raise serializers.ValidationError('Category does not exist')
+            raise ValidationError('Category does not exist!')
         return category_id
+
+    def validate(self, attrs):
+        products = Product.objects.filter(category_id=attrs['category_id'])
+        if self.instance:
+            products = products.exclude(id=self.instance.id)
+        if any(same_text(product.title, attrs['title']) for product in products):
+            raise ValidationError(
+                {'title': 'Product with this title already exists in this category'})
+        return attrs
 
 
 class ReviewValidateSerializer(serializers.Serializer):
-    text = serializers.CharField()
+    text = serializers.CharField(min_length=3, max_length=1000)
     stars = serializers.IntegerField(min_value=1, max_value=5, default=5)
     product_id = serializers.IntegerField()
 
+    def validate_text(self, text):
+        if not contains_letter(text):
+            raise ValidationError('Text must contain at least one letter')
+        return text
+
     def validate_product_id(self, product_id):
         if not Product.objects.filter(id=product_id).exists():
-            raise serializers.ValidationError('Product does not exist')
+            raise ValidationError('Product does not exist!')
         return product_id

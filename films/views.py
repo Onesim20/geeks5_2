@@ -1,6 +1,7 @@
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
+from django.db import transaction
 from .models import Film, Category, Product, Review
 from django.db.models import Avg, Count
 from django.db.models.functions import Round
@@ -27,16 +28,16 @@ def film_detail_api(request, id):
     elif request.method == 'PUT':
         serializer = FilmValidateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        validated = serializer.validated_data
 
-        film.title = validated['title']
-        film.description = validated['description']
-        film.rating = validated['rating']
-        film.release_year = validated['release_year']
-        film.is_hit = validated['is_hit']
-        film.director_id = validated['director_id']
-        film.save()
-        film.genres.set(validated['genres'])
+        with transaction.atomic():
+            film.title = serializer.validated_data.get('title')
+            film.description = serializer.validated_data.get('description')
+            film.rating = serializer.validated_data.get('rating')
+            film.release_year = serializer.validated_data.get('release_year')
+            film.is_hit = serializer.validated_data.get('is_hit')
+            film.director_id = serializer.validated_data.get('director_id')
+            film.save()
+            film.genres.set(serializer.validated_data.get('genres'))
 
         return Response(data=FilmDetailSerializer(film).data)
 
@@ -56,18 +57,28 @@ def film_list_api(request):
 
     elif request.method == 'POST':
         serializer = FilmValidateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        validated = serializer.validated_data
+        if not serializer.is_valid():
+            return Response(status=status.HTTP_400_BAD_REQUEST,
+                            data=serializer.errors)
 
-        film = Film.objects.create(
-            title=validated['title'],
-            description=validated['description'],
-            rating=validated['rating'],
-            release_year=validated['release_year'],
-            is_hit=validated['is_hit'],
-            director_id=validated['director_id'],
-        )
-        film.genres.set(validated['genres'])
+        title = serializer.validated_data.get('title')
+        description = serializer.validated_data.get('description')
+        release_year = serializer.validated_data.get('release_year')
+        rating = serializer.validated_data.get('rating')
+        is_hit = serializer.validated_data.get('is_hit')
+        director_id = serializer.validated_data.get('director_id')
+        genres = serializer.validated_data.get('genres')
+
+        with transaction.atomic():
+            film = Film.objects.create(
+                title=title,
+                description=description,
+                release_year=release_year,
+                rating=rating,
+                is_hit=is_hit,
+                director_id=director_id,
+            )
+            film.genres.set(genres)
 
         return Response(status=status.HTTP_201_CREATED,
                         data=FilmDetailSerializer(film).data)
@@ -82,9 +93,13 @@ def category_list_api(request):
 
     elif request.method == 'POST':
         serializer = CategoryValidateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
+        if not serializer.is_valid():
+            return Response(status=status.HTTP_400_BAD_REQUEST,
+                            data=serializer.errors)
 
-        category = Category.objects.create(name=serializer.validated_data['name'])
+        name = serializer.validated_data.get('name')
+
+        category = Category.objects.create(name=name)
 
         return Response(status=status.HTTP_201_CREATED,
                         data=CategoryDetailSerializer(category).data)
@@ -105,7 +120,7 @@ def category_detail_api(request, id):
         serializer = CategoryValidateSerializer(category, data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        category.name = serializer.validated_data['name']
+        category.name = serializer.validated_data.get('name')
         category.save()
 
         return Response(data=CategoryDetailSerializer(category).data)
@@ -133,14 +148,20 @@ def product_list_api(request):
 
     elif request.method == 'POST':
         serializer = ProductValidateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        validated = serializer.validated_data
+        if not serializer.is_valid():
+            return Response(status=status.HTTP_400_BAD_REQUEST,
+                            data=serializer.errors)
+
+        title = serializer.validated_data.get('title')
+        description = serializer.validated_data.get('description')
+        price = serializer.validated_data.get('price')
+        category_id = serializer.validated_data.get('category_id')
 
         product = Product.objects.create(
-            title=validated['title'],
-            description=validated['description'],
-            price=validated['price'],
-            category_id=validated['category_id'],
+            title=title,
+            description=description,
+            price=price,
+            category_id=category_id,
         )
 
         return Response(status=status.HTTP_201_CREATED,
@@ -159,14 +180,13 @@ def product_detail_api(request, id):
         return Response(data=data)
 
     elif request.method == 'PUT':
-        serializer = ProductValidateSerializer(data=request.data)
+        serializer = ProductValidateSerializer(product, data=request.data)
         serializer.is_valid(raise_exception=True)
-        validated = serializer.validated_data
 
-        product.title = validated['title']
-        product.description = validated['description']
-        product.price = validated['price']
-        product.category_id = validated['category_id']
+        product.title = serializer.validated_data.get('title')
+        product.description = serializer.validated_data.get('description')
+        product.price = serializer.validated_data.get('price')
+        product.category_id = serializer.validated_data.get('category_id')
         product.save()
 
         return Response(data=ProductDetailSerializer(product).data)
@@ -185,13 +205,18 @@ def review_list_api(request):
 
     elif request.method == 'POST':
         serializer = ReviewValidateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        validated = serializer.validated_data
+        if not serializer.is_valid():
+            return Response(status=status.HTTP_400_BAD_REQUEST,
+                            data=serializer.errors)
+
+        text = serializer.validated_data.get('text')
+        stars = serializer.validated_data.get('stars')
+        product_id = serializer.validated_data.get('product_id')
 
         review = Review.objects.create(
-            text=validated['text'],
-            stars=validated['stars'],
-            product_id=validated['product_id'],
+            text=text,
+            stars=stars,
+            product_id=product_id,
         )
 
         return Response(status=status.HTTP_201_CREATED,
@@ -210,13 +235,12 @@ def review_detail_api(request, id):
         return Response(data=data)
 
     elif request.method == 'PUT':
-        serializer = ReviewValidateSerializer(data=request.data)
+        serializer = ReviewValidateSerializer(review, data=request.data)
         serializer.is_valid(raise_exception=True)
-        validated = serializer.validated_data
 
-        review.text = validated['text']
-        review.stars = validated['stars']
-        review.product_id = validated['product_id']
+        review.text = serializer.validated_data.get('text')
+        review.stars = serializer.validated_data.get('stars')
+        review.product_id = serializer.validated_data.get('product_id')
         review.save()
 
         return Response(data=ReviewDetailSerializer(review).data)
