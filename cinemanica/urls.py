@@ -15,7 +15,7 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from django.contrib import admin
-from django.urls import path
+from django.urls import path, include
 from films import views 
 
 
@@ -29,7 +29,8 @@ urlpatterns = [
     path('api/v1/products/reviews/', views.product_reviews_api),
     path('api/v1/products/<int:id>/', views.product_detail_api),
     path('api/v1/reviews/', views.review_list_api),
-    path('api/v1/reviews/<int:id>/', views.review_detail_api)
+    path('api/v1/reviews/<int:id>/', views.review_detail_api),
+    path('api/v1/users/', include('users.urls')),
 ]
 
 
