@@ -16,20 +16,25 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import path, include
-from films import views 
+from films import views
+from films.constants import LIST_CREATE, RETRIEVE_UPDATE_DESTROY
 
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('api/v1/films/', views.film_list_api),
-    path('api/v1/films/<int:id>/', views.film_detail_api),
-    path('api/v1/categories/', views.category_list_api),
-    path('api/v1/categories/<int:id>/', views.category_detail_api),
-    path('api/v1/products/', views.product_list_api),
-    path('api/v1/products/reviews/', views.product_reviews_api),
-    path('api/v1/products/<int:id>/', views.product_detail_api),
-    path('api/v1/reviews/', views.review_list_api),
-    path('api/v1/reviews/<int:id>/', views.review_detail_api),
+    path('api/v1/films/', views.FilmViewSet.as_view(LIST_CREATE)),
+    path('api/v1/films/<int:id>/', views.FilmViewSet.as_view(RETRIEVE_UPDATE_DESTROY)),
+    path('api/v1/genres/', views.GenreListAPIView.as_view()),
+    path('api/v1/genres/<int:id>/', views.GenreDetailAPIView.as_view()),
+    path('api/v1/directors/', views.DirectorViewSet.as_view(LIST_CREATE)),
+    path('api/v1/directors/<int:id>/', views.DirectorViewSet.as_view(RETRIEVE_UPDATE_DESTROY)),
+    path('api/v1/categories/', views.CategoryViewSet.as_view(LIST_CREATE)),
+    path('api/v1/categories/<int:id>/', views.CategoryViewSet.as_view(RETRIEVE_UPDATE_DESTROY)),
+    path('api/v1/products/', views.ProductViewSet.as_view(LIST_CREATE)),
+    path('api/v1/products/reviews/', views.ProductReviewsAPIView.as_view()),
+    path('api/v1/products/<int:id>/', views.ProductViewSet.as_view(RETRIEVE_UPDATE_DESTROY)),
+    path('api/v1/reviews/', views.ReviewViewSet.as_view(LIST_CREATE)),
+    path('api/v1/reviews/<int:id>/', views.ReviewViewSet.as_view(RETRIEVE_UPDATE_DESTROY)),
     path('api/v1/users/', include('users.urls')),
 ]
 

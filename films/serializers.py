@@ -1,6 +1,7 @@
 from datetime import date
 from decimal import Decimal
 
+from django.db import transaction
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
 from .models import Film, Director, Genre, Category, Product, Review
@@ -16,6 +17,17 @@ class DirectorSerializer(serializers.ModelSerializer):
     class Meta:
         model = Director
         fields = 'id first_name last_name'.split()
+
+
+class DirectorValidateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Director
+        fields = 'id first_name last_name birthday'.split()
+
+    def validate_birthday(self, birthday):
+        if birthday > date.today():
+            raise ValidationError('Birthday cannot be in the future')
+        return birthday
 
 
 class FilmDetailSerializer(serializers.ModelSerializer):
@@ -123,6 +135,22 @@ class FilmValidateSerializer(serializers.Serializer):
             raise ValidationError(f'Genres do not exist: {missing}')
         return genres
 
+    def create(self, validated_data):
+        genres = validated_data.pop('genres')
+        with transaction.atomic():
+            film = Film.objects.create(**validated_data)
+            film.genres.set(genres)
+        return film
+
+    def update(self, film, validated_data):
+        genres = validated_data.pop('genres')
+        with transaction.atomic():
+            for field, value in validated_data.items():
+                setattr(film, field, value)
+            film.save()
+            film.genres.set(genres)
+        return film
+
 
 class CategoryValidateSerializer(serializers.Serializer):
     name = serializers.CharField(min_length=2, max_length=100)
@@ -136,6 +164,14 @@ class CategoryValidateSerializer(serializers.Serializer):
         if any(same_text(category.name, name) for category in categories):
             raise ValidationError('Category with this name already exists')
         return name
+
+    def create(self, validated_data):
+        return Category.objects.create(**validated_data)
+
+    def update(self, category, validated_data):
+        category.name = validated_data['name']
+        category.save()
+        return category
 
 
 class ProductValidateSerializer(serializers.Serializer):
@@ -164,6 +200,15 @@ class ProductValidateSerializer(serializers.Serializer):
                 {'title': 'Product with this title already exists in this category'})
         return attrs
 
+    def create(self, validated_data):
+        return Product.objects.create(**validated_data)
+
+    def update(self, product, validated_data):
+        for field, value in validated_data.items():
+            setattr(product, field, value)
+        product.save()
+        return product
+
 
 class ReviewValidateSerializer(serializers.Serializer):
     text = serializers.CharField(min_length=3, max_length=1000)
@@ -179,3 +224,12 @@ class ReviewValidateSerializer(serializers.Serializer):
         if not Product.objects.filter(id=product_id).exists():
             raise ValidationError('Product does not exist!')
         return product_id
+
+    def create(self, validated_data):
+        return Review.objects.create(**validated_data)
+
+    def update(self, review, validated_data):
+        for field, value in validated_data.items():
+            setattr(review, field, value)
+        review.save()
+        return review
